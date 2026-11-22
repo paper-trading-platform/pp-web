@@ -3,12 +3,20 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
+import { InstrumentSearchService } from './features/market/search/instrument-search.service';
 
 describe('the shell', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes)],
+      providers: [
+        provideRouter(routes),
+        // the market page searches on open; this test is about the shell, so the search never answers
+        {
+          provide: InstrumentSearchService,
+          useValue: { search: () => new Promise(() => undefined) },
+        },
+      ],
     }).compileComponents();
   });
 
