@@ -1,0 +1,42 @@
+# The dashboard's nginx (nginxinc/nginx-unprivileged runs envsubst over /etc/nginx/templates/*.template at start).
+#   MARKET_DATA_API_UPSTREAM  where /api/market-data/ goes (default http://market-data-api:8080, the compose service)
+#   DNS_RESOLVER              the resolver used for that name (default 127.0.0.11, Docker's embedded DNS)
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # The image's HEALTHCHECK: the web server is up. It does not depend on the API, so the dashboard stays healthy while the API starts.
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # The market-data API. The upstream is resolved when a request comes, not when nginx starts, so the container starts even if the
+    # API is not there yet (a request then gets 502). The path prefix /api/market-data is removed, as the API serves from /.
+    location /api/market-data/ {
+        resolver ${DNS_RESOLVER} valid=10s ipv6=off;
+        set $market_data_upstream ${MARKET_DATA_API_UPSTREAM};
+        rewrite ^/api/market-data/(.*)$ /$1 break;
+        proxy_pass $market_data_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 30s;
+    }
+
+    # Hashed build files never change under the same name.
+    location ~* \.(?:js|css|woff2?|ico|svg|png)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # The single-page app: every other path is a client-side route.
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+}
