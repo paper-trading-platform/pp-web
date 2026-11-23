@@ -1,24 +1,35 @@
-import { provideHttpClient, withFetch } from '@angular/common/http';
+import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import {
   ApplicationConfig,
+  inject,
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideRouter } from '@angular/router';
+import { client as authClient } from './api/auth/client.gen';
+import { provideHeyApiClient as provideAuthHeyApiClient } from './api/auth/client/client.gen';
 import { client as marketDataClient } from './api/market-data/client.gen';
 import { provideHeyApiClient } from './api/market-data/client/client.gen';
 import { routes } from './app.routes';
-import { MARKET_DATA_BASE_PATH } from './core/config';
+import { AUTH_BASE_PATH, MARKET_DATA_BASE_PATH } from './core/config';
+import { authInterceptor } from './core/session/auth.interceptor';
+import { SessionService } from './core/session/session.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
-    provideHttpClient(withFetch()),
-    // The generated client defaults to the contract's gateway path; the dashboard always uses the same path (core/config.ts).
+    provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
+    // The generated clients default to the contract's gateway paths; the dashboard always uses the same paths (core/config.ts).
     provideAppInitializer(() => {
       marketDataClient.setConfig({ baseUrl: MARKET_DATA_BASE_PATH });
+      authClient.setConfig({ baseUrl: AUTH_BASE_PATH });
     }),
     provideHeyApiClient(marketDataClient),
+    provideAuthHeyApiClient(authClient),
+    // Bring the session back after a reload with one silent refresh; the app does not wait for it (the guard does).
+    provideAppInitializer(() => {
+      void inject(SessionService).restore();
+    }),
   ],
 };

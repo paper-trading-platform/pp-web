@@ -20,6 +20,13 @@ describe('the generated market-data client', () => {
       ],
     });
     await TestBed.inject(ApplicationInitStatus).donePromise; // the app initializer sets the base path
+    // the app also tries to bring a session back at start: the silent refresh is answered "no session" here
+    const http = TestBed.inject(HttpTestingController);
+    await vi.waitFor(() => {
+      const refresh = http.match('/api/auth/refresh');
+      if (refresh.length === 0) throw new Error('waiting for the silent refresh');
+      refresh.forEach((r) => r.flush({}, { status: 401, statusText: 'Unauthorized' }));
+    });
   });
 
   it('builds /api/market-data/instruments?q=... from the contract', () => {
