@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { SessionService } from './core/session/session.service';
 
 // The shell: a header with the navigation and the place where the routes render.
 @Component({
@@ -12,10 +13,22 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
       <nav aria-label="Main">
         <a routerLink="/market" routerLinkActive="active">Market</a>
       </nav>
+      <nav class="session" aria-label="Account">
+        @if (session.isAuthenticated()) {
+          <a routerLink="/account" routerLinkActive="active">{{
+            session.user()?.email ?? 'Account'
+          }}</a>
+        } @else if (session.status() === 'anonymous') {
+          <a routerLink="/login" routerLinkActive="active">Sign in</a>
+          <a routerLink="/register" routerLinkActive="active">Register</a>
+        }
+      </nav>
     </header>
     <main class="shell-main">
       <router-outlet />
     </main>
   `,
 })
-export class App {}
+export class App {
+  protected readonly session = inject(SessionService);
+}

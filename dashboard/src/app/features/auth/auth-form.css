@@ -1,0 +1,57 @@
+:host {
+  display: block;
+  max-width: 24rem;
+  margin: 2rem auto;
+}
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.4rem;
+}
+form {
+  display: grid;
+  gap: 0.9rem;
+}
+label {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 600;
+}
+input {
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  border: 1px solid #8a94a6;
+  border-radius: 0.3rem;
+}
+button {
+  padding: 0.6rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+.field-error,
+.form-error {
+  margin: 0;
+  color: #b00020;
+  font-weight: 400;
+}
+.hint {
+  margin: 0;
+  color: #5b6475;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+.alternative {
+  margin-top: 1rem;
+}
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+}
+dd {
+  margin: 0;
+}

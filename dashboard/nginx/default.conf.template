@@ -1,5 +1,6 @@
 # The dashboard's nginx (nginxinc/nginx-unprivileged runs envsubst over /etc/nginx/templates/*.template at start).
 #   MARKET_DATA_API_UPSTREAM  where /api/market-data/ goes (default http://market-data-api:8080, the compose service)
+#   AUTH_API_UPSTREAM         where /api/auth/ goes (default http://auth:8080, the compose service once there is one)
 #   DNS_RESOLVER              the resolver used for that name (default 127.0.0.11, Docker's embedded DNS)
 server {
     listen 8080;
@@ -21,6 +22,18 @@ server {
         set $market_data_upstream ${MARKET_DATA_API_UPSTREAM};
         rewrite ^/api/market-data/(.*)$ /$1 break;
         proxy_pass $market_data_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 30s;
+    }
+
+    # The auth API, the same way: resolved per request, prefix removed. Its cookie is scoped to /api/auth, so it only travels here.
+    location /api/auth/ {
+        resolver ${DNS_RESOLVER} valid=10s ipv6=off;
+        set $auth_upstream ${AUTH_API_UPSTREAM};
+        rewrite ^/api/auth/(.*)$ /$1 break;
+        proxy_pass $auth_upstream;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

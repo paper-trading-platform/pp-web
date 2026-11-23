@@ -13,6 +13,7 @@ RUN npx ng build --configuration production
 FROM nginxinc/nginx-unprivileged:1.28-alpine
 # nginx-unprivileged already runs as uid 101 (nginx) and listens on 8080; its entrypoint fills the template below at start.
 ENV MARKET_DATA_API_UPSTREAM=http://market-data-api:8080 \
+    AUTH_API_UPSTREAM=http://auth:8080 \
     DNS_RESOLVER=127.0.0.11
 COPY --chown=101:101 nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build --chown=101:101 /app/dist/dashboard/browser /usr/share/nginx/html
