@@ -32,3 +32,15 @@
   height: 28rem;
   width: 100%;
 }
+.live {
+  margin-left: auto;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: #eee;
+  color: #555;
+}
+.live[data-live='true'] {
+  background: #e3f6e8;
+  color: #146c2e;
+}

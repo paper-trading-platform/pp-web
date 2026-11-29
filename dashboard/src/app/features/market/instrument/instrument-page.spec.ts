@@ -1,8 +1,10 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bar } from '../../../api/market-data/types.gen';
+import { StreamPrice, StreamService, StreamState } from '../../../core/stream/stream.service';
 import { MARKET_ROUTES } from '../market.routes';
 import { InstrumentSearchService } from '../search/instrument-search.service';
 import { ChartBar, ChartHandlers, ChartPort, CHART_FACTORY } from './chart';
@@ -68,15 +70,24 @@ class FakeData {
   }
 }
 
+/** A stream service the test drives: its state and prices are signals, and it records which symbols the page asked for. */
+class FakeStream {
+  state = signal<StreamState>('idle');
+  prices = signal<Record<string, StreamPrice>>({});
+  setSymbols = vi.fn();
+}
+
 describe('InstrumentPage', () => {
   let data: FakeData;
   let charts: FakeChart[];
+  let stream: FakeStream;
 
   async function open(symbol = 'BTCUSDT') {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'market', children: MARKET_ROUTES }]),
         { provide: MarketDataService, useValue: data },
+        { provide: StreamService, useValue: stream },
         // leaving the page goes to the search, which is not what this test is about
         {
           provide: InstrumentSearchService,
@@ -115,6 +126,7 @@ describe('InstrumentPage', () => {
     vi.useFakeTimers();
     data = new FakeData();
     charts = [];
+    stream = new FakeStream();
   });
   afterEach(() => vi.useRealTimers());
 
@@ -268,5 +280,84 @@ describe('InstrumentPage', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(data.latestCalls).toHaveLength(1);
     expect(charts[0].destroyed).toBe(true);
+  });
+
+  describe('with the live stream (E11.5)', () => {
+    it('asks the stream for its symbol and lets go of it when the page is left', async () => {
+      const { harness, settle } = await open();
+      await load(settle);
+      expect(stream.setSymbols).toHaveBeenLastCalledWith(['BTCUSDT']);
+      await harness.navigateByUrl('/market');
+      expect(stream.setSymbols).toHaveBeenLastCalledWith([]);
+    });
+
+    it('says Delayed while it polls and Live while the stream is open', async () => {
+      const { el, settle, harness } = await open();
+      await load(settle);
+      expect(el.querySelector('[data-live]')?.textContent?.trim()).toBe('Delayed');
+      expect(el.querySelector('[data-live]')?.getAttribute('data-live')).toBe('false');
+      stream.state.set('open');
+      harness.detectChanges();
+      expect(el.querySelector('[data-live]')?.textContent?.trim()).toBe('Live');
+      expect(el.querySelector('[data-live]')?.getAttribute('data-live')).toBe('true');
+    });
+
+    it('does not poll while the stream is open, and polls again when it drops', async () => {
+      const { settle } = await open();
+      await load(settle);
+      stream.state.set('open');
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(data.latestCalls).toHaveLength(0);
+      stream.state.set('reconnecting');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(data.latestCalls).toHaveLength(1);
+    });
+
+    it('applies a price event to the open bar like a poll does, with the price kept as the string it was', async () => {
+      const { settle } = await open();
+      await load(settle);
+      stream.state.set('open');
+      stream.prices.set({
+        BTCUSDT: { price: '13.00000000', tsUs: (T0 + 150) * 1_000_000, seq: 5 },
+      });
+      await settle();
+      expect(charts[0].updates).toHaveLength(1);
+      expect(charts[0].updates[0].close).toBe(13);
+      expect(charts[0].updates[0].high).toBe(13); // above the old high of 12
+    });
+
+    it('loads the newest bars again when a price event belongs to a newer bar', async () => {
+      const { settle } = await open();
+      await load(settle);
+      stream.state.set('open');
+      const before = data.barCalls.length;
+      stream.prices.set({
+        BTCUSDT: { price: '11.00000000', tsUs: (T0 + 185) * 1_000_000, seq: 6 }, // 14:03:05, the 14:03 bar has begun
+      });
+      await settle();
+      expect(data.barCalls.length).toBe(before + 1);
+    });
+
+    it('ignores a price event while the page is still loading, and applies it once the bars are there', async () => {
+      const { settle } = await open();
+      stream.state.set('open');
+      stream.prices.set({
+        BTCUSDT: { price: '13.00000000', tsUs: (T0 + 150) * 1_000_000, seq: 6 },
+      });
+      await settle();
+      expect(data.barCalls).toHaveLength(1); // no second bars request on top of the first
+      expect(charts[0].updates).toHaveLength(0);
+      await load(settle); // the bars arrive: the price that came meanwhile is not lost
+      expect(charts[0].updates).toHaveLength(1);
+      expect(charts[0].updates[0].close).toBe(13);
+    });
+
+    it('keeps polling while the page is empty, even with the stream open, so it recovers when data appears', async () => {
+      const { settle } = await open();
+      await load(settle, [], null);
+      stream.state.set('open');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(data.latestCalls).toHaveLength(1);
+    });
   });
 });
