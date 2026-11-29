@@ -4,7 +4,7 @@
 // Prices only flow while the replay runs. With ADMIN_EMAIL and ADMIN_PASSWORD set (the admin of compose/.env) the test starts the replay
 // again if it had finished; without them it says so when no price event arrives.
 import { execFileSync } from 'node:child_process';
-import { DASH, launch, registerThroughTheForm, reporter, waitForAuthWindow } from './lib.mjs';
+import { DASH, countEventSources, ensureReplay, launch, registerThroughTheForm, reporter, waitForAuthWindow } from './lib.mjs';
 
 const { check, finish } = reporter();
 const restart = process.env.E2E_RESTART_STREAM === '1';
@@ -18,61 +18,13 @@ const waitLive = (page, want, timeout) =>
     { timeout },
   );
 
-async function ensureReplay() {
-  const { ADMIN_EMAIL: email, ADMIN_PASSWORD: password } = process.env;
-  if (!email || !password) return 'no admin credentials: the replay is not checked';
-  const gw = process.env.GATEWAY_URL ?? 'http://localhost:8089';
-  const json = { 'Content-Type': 'application/json' };
-  const login = await fetch(`${gw}/api/auth/login`, {
-    method: 'POST',
-    headers: json,
-    body: JSON.stringify({ email, password }),
-  });
-  const token = (await login.json()).accessToken;
-  const auth = { Authorization: `Bearer ${token}` };
-  const status = await (await fetch(`${gw}/api/admin/replay/status`, { headers: auth })).json();
-  if (status.state === 'idle' || status.state === 'stopped') {
-    const started = await fetch(`${gw}/api/admin/replay/start`, {
-      method: 'POST',
-      headers: { ...auth, ...json },
-      body: JSON.stringify({ datasetId: status.datasetId ?? 'demo-synth', speed: 100 }),
-    });
-    return `replay was ${status.state}: start answered ${started.status}`;
-  }
-  if (status.state === 'paused')
-    await fetch(`${gw}/api/admin/replay/resume`, { method: 'POST', headers: auth });
-  return `replay is ${status.state}`;
-}
-
 await waitForAuthWindow();
 console.log('INFO', await ensureReplay());
 await waitForAuthWindow();
 const browser = await launch();
 try {
   const ctx = await browser.newContext();
-  // count the page's EventSources and their price events (a wrapper installed before the app starts)
-  await ctx.addInitScript(() => {
-    const Native = window.EventSource;
-    window.__es = { created: 0, open: 0, maxOpen: 0, prices: 0, urls: [] };
-    window.EventSource = class extends Native {
-      constructor(url, init) {
-        super(url, init);
-        const s = window.__es;
-        s.created++;
-        s.open++;
-        s.maxOpen = Math.max(s.maxOpen, s.open);
-        s.urls.push(String(url));
-        this.addEventListener('price', () => s.prices++);
-      }
-      close() {
-        if (!this.__closed) {
-          this.__closed = true;
-          window.__es.open--;
-        }
-        super.close();
-      }
-    };
-  });
+  await countEventSources(ctx);
   const page = await ctx.newPage();
   const polls = [];
   page.on('request', (r) => {

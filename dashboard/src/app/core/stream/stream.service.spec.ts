@@ -86,6 +86,7 @@ describe('StreamService', () => {
   let authenticated: ReturnType<typeof signal<boolean>>;
   let streamBaseUrl: string | null;
   let service: StreamService;
+  const owner = { name: 'the test page' };
 
   const flush = async () => {
     for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -94,7 +95,7 @@ describe('StreamService', () => {
   };
   const current = () => sources[sources.length - 1];
   const open = async (symbols = ['BTCUSDT']) => {
-    service.setSymbols(symbols);
+    service.follow(owner, symbols);
     await flush();
     current().emit('open');
     await flush();
@@ -146,7 +147,7 @@ describe('StreamService', () => {
   });
 
   it('asks for a ticket first, then opens the stream with only the ticket and the symbols in the URL', async () => {
-    service.setSymbols(['BTCUSDT', 'ETHUSDT']);
+    service.follow(owner, ['BTCUSDT', 'ETHUSDT']);
     expect(service.state()).toBe('connecting');
     expect(sources).toHaveLength(0); // no ticket yet, so no stream yet
     await flush();
@@ -183,9 +184,9 @@ describe('StreamService', () => {
 
   it('closes the old stream before it opens the new one when the symbols change, and never has two open', async () => {
     await open(['BTCUSDT']);
-    service.setSymbols(['ETHUSDT']);
+    service.follow(owner, ['ETHUSDT']);
     expect(log).toEqual(['open#1', 'close#1']); // closed at once, before the new ticket even arrives
-    service.setSymbols(['SOLUSDT']); // another change while the ticket is on its way
+    service.follow(owner, ['SOLUSDT']); // another change while the ticket is on its way
     await flush();
     expect(sources.filter((s) => !s.closed)).toHaveLength(1);
     expect(new URL(current().url).searchParams.get('symbols')).toBe('SOLUSDT');
@@ -194,7 +195,7 @@ describe('StreamService', () => {
 
   it('does nothing when the symbol list is the same', async () => {
     await open(['BTCUSDT', 'ETHUSDT']);
-    service.setSymbols(['ETHUSDT', 'BTCUSDT']);
+    service.follow(owner, ['ETHUSDT', 'BTCUSDT']);
     await flush();
     expect(ticketCalls).toBe(1);
     expect(sources).toHaveLength(1);
@@ -202,7 +203,7 @@ describe('StreamService', () => {
 
   it('cuts more than 20 symbols to 20 and says so', async () => {
     const many = Array.from({ length: 25 }, (_, i) => `SYM${String(i).padStart(2, '0')}`);
-    service.setSymbols(many);
+    service.follow(owner, many);
     await flush();
     expect(new URL(current().url).searchParams.get('symbols')!.split(',')).toHaveLength(20);
     expect(service.lastError()).toMatch(/20/);
@@ -308,7 +309,7 @@ describe('StreamService', () => {
       ['400 or 403', { kind: 'rejected', status: 403, message: 'no' } as TicketOutcome],
     ])('%s is not retried: the state is failed', async (_n, outcome) => {
       tickets.push(outcome);
-      service.setSymbols(['BTCUSDT']);
+      service.follow(owner, ['BTCUSDT']);
       await flush();
       expect(service.state()).toBe('failed');
       expect(service.lastError()).toBeTruthy();
@@ -318,7 +319,7 @@ describe('StreamService', () => {
 
     it('429 waits for Retry-After and then asks again', async () => {
       tickets.push({ kind: 'rate-limited', retryAfterSeconds: 7 });
-      service.setSymbols(['BTCUSDT']);
+      service.follow(owner, ['BTCUSDT']);
       await flush();
       expect(service.state()).toBe('reconnecting');
       expect(clock.delays.at(-1)).toBe(7000);
@@ -333,7 +334,7 @@ describe('StreamService', () => {
 
     it('a server error or no answer uses the backoff', async () => {
       tickets.push({ kind: 'unavailable' });
-      service.setSymbols(['BTCUSDT']);
+      service.follow(owner, ['BTCUSDT']);
       await flush();
       expect(clock.delays.at(-1)).toBe(1000);
       clock.advance(1000);
@@ -343,7 +344,7 @@ describe('StreamService', () => {
 
     it('a ticket request that never answers is given up after 15 s and retried with the backoff', async () => {
       hangTicket = true;
-      service.setSymbols(['BTCUSDT']);
+      service.follow(owner, ['BTCUSDT']);
       await flush();
       expect(sources).toHaveLength(0);
       clock.advance(14_999);
@@ -362,7 +363,7 @@ describe('StreamService', () => {
 
   describe('a connection that hangs', () => {
     it('a stream that neither opens nor fails is dropped after 15 s and retried', async () => {
-      service.setSymbols(['BTCUSDT']);
+      service.follow(owner, ['BTCUSDT']);
       await flush();
       expect(sources).toHaveLength(1);
       clock.advance(14_999);
@@ -400,7 +401,7 @@ describe('StreamService', () => {
       ],
     });
     const fresh = TestBed.inject(StreamService);
-    fresh.setSymbols(['BTCUSDT']); // no session yet: idle
+    fresh.follow(owner, ['BTCUSDT']); // no session yet: idle
     expect(fresh.state()).toBe('idle');
     authenticated.set(true); // the restore finished before the effect's first run
     await flush();
@@ -410,11 +411,11 @@ describe('StreamService', () => {
 
   it('keeps its error message when the same symbols are set again', async () => {
     tickets.push({ kind: 'unauthorized' });
-    service.setSymbols(['BTCUSDT']);
+    service.follow(owner, ['BTCUSDT']);
     await flush();
     const message = service.lastError();
     expect(message).toBeTruthy();
-    service.setSymbols(['BTCUSDT']);
+    service.follow(owner, ['BTCUSDT']);
     expect(service.lastError()).toBe(message);
   });
 
@@ -422,7 +423,7 @@ describe('StreamService', () => {
     const resyncs = vi.fn();
     service.resync.subscribe(resyncs);
     tickets.push({ kind: 'unavailable' });
-    service.setSymbols(['BTCUSDT']);
+    service.follow(owner, ['BTCUSDT']);
     await flush();
     clock.advance(1000);
     await flush();
@@ -445,7 +446,7 @@ describe('StreamService', () => {
 
   it('is disabled, and never asks for a ticket, when the config has no stream URL', async () => {
     streamBaseUrl = null;
-    service.setSymbols(['BTCUSDT']);
+    service.follow(owner, ['BTCUSDT']);
     await flush();
     expect(service.state()).toBe('disabled');
     expect(ticketCalls).toBe(0);
@@ -453,7 +454,7 @@ describe('StreamService', () => {
 
   it('does not connect before a session, connects when it starts and closes and clears when it ends', async () => {
     authenticated.set(false);
-    service.setSymbols(['BTCUSDT']);
+    service.follow(owner, ['BTCUSDT']);
     await flush();
     expect(ticketCalls).toBe(0);
     expect(service.state()).toBe('idle');
@@ -481,9 +482,68 @@ describe('StreamService', () => {
 
   it('an empty symbol list closes the stream', async () => {
     await open();
-    service.setSymbols([]);
+    service.release(owner);
     expect(current().closed).toBe(true);
     expect(service.state()).toBe('idle');
     expect(clock.pending).toBe(0);
+  });
+
+  describe('several owners (E11.6)', () => {
+    const other = { name: 'another page' };
+
+    it('follows the union of what the owners ask for, in the order they asked', async () => {
+      service.follow(owner, ['BTCUSDT']);
+      service.follow(other, ['ETHUSDT', 'BTCUSDT']);
+      await flush();
+      expect(new URL(current().url).searchParams.get('symbols')).toBe('BTCUSDT,ETHUSDT');
+    });
+
+    it('releasing one owner keeps what the other follows, and the last release closes the stream', async () => {
+      service.follow(owner, ['BTCUSDT']);
+      service.follow(other, ['ETHUSDT']);
+      await flush();
+      current().emit('open');
+      service.release(owner);
+      await flush();
+      expect(new URL(current().url).searchParams.get('symbols')).toBe('ETHUSDT');
+      service.release(other);
+      expect(current().closed).toBe(true);
+      expect(service.state()).toBe('idle');
+    });
+
+    it('a page that is left cannot wipe what the next page follows (the release comes after the follow)', async () => {
+      service.follow(owner, ['BTCUSDT']);
+      await flush();
+      service.follow(other, ['SOLUSDT']); // the next page is up
+      service.release(owner); // the old page goes away afterwards
+      await flush();
+      expect(new URL(current().url).searchParams.get('symbols')).toBe('SOLUSDT');
+      expect(current().closed).toBe(false);
+    });
+
+    it('asking again with the same symbols changes nothing, and the same owner replaces its own list', async () => {
+      service.follow(owner, ['BTCUSDT', 'ETHUSDT']);
+      await flush();
+      service.follow(owner, ['BTCUSDT', 'ETHUSDT']);
+      await flush();
+      expect(sources).toHaveLength(1);
+      service.follow(owner, ['SOLUSDT']);
+      await flush();
+      expect(new URL(current().url).searchParams.get('symbols')).toBe('SOLUSDT');
+    });
+
+    it('cuts the union to 20 symbols and says so', async () => {
+      service.follow(
+        owner,
+        Array.from({ length: 15 }, (_, i) => `AAA${String(i).padStart(2, '0')}`),
+      );
+      service.follow(
+        other,
+        Array.from({ length: 15 }, (_, i) => `BBB${String(i).padStart(2, '0')}`),
+      );
+      await flush();
+      expect(new URL(current().url).searchParams.get('symbols')!.split(',')).toHaveLength(20);
+      expect(service.lastError()).toMatch(/20/);
+    });
   });
 });

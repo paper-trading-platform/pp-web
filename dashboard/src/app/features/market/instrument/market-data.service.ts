@@ -43,6 +43,13 @@ export class MarketDataService {
     return price ? { price: price.price, tsUs: price.tsUs } : null;
   }
 
+  /** The latest prices of several symbols in one call (up to 50), by symbol; a symbol with no tick yet is left out. */
+  async loadLatestMany(symbols: string[]): Promise<Record<string, LatestQuote>> {
+    if (symbols.length === 0) return {};
+    const data = await this.call(() => getLatestPrices({ query: { symbols } }));
+    return Object.fromEntries(data.prices.map((p) => [p.symbol, { price: p.price, tsUs: p.tsUs }]));
+  }
+
   private async call<T>(request: () => Promise<{ data?: T; error?: unknown }>): Promise<T> {
     let result;
     try {

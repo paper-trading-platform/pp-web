@@ -74,7 +74,8 @@ class FakeData {
 class FakeStream {
   state = signal<StreamState>('idle');
   prices = signal<Record<string, StreamPrice>>({});
-  setSymbols = vi.fn();
+  follow = vi.fn();
+  release = vi.fn();
 }
 
 describe('InstrumentPage', () => {
@@ -286,9 +287,9 @@ describe('InstrumentPage', () => {
     it('asks the stream for its symbol and lets go of it when the page is left', async () => {
       const { harness, settle } = await open();
       await load(settle);
-      expect(stream.setSymbols).toHaveBeenLastCalledWith(['BTCUSDT']);
+      expect(stream.follow).toHaveBeenLastCalledWith(expect.anything(), ['BTCUSDT']);
       await harness.navigateByUrl('/market');
-      expect(stream.setSymbols).toHaveBeenLastCalledWith([]);
+      expect(stream.release).toHaveBeenCalledTimes(1);
     });
 
     it('says Delayed while it polls and Live while the stream is open', async () => {

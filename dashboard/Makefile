@@ -31,6 +31,7 @@ image:
 test-e2e: deps
 	node e2e/gateway.e2e.mjs
 	E2E_RESTART_STREAM=$${E2E_RESTART_STREAM:-1} node e2e/stream.e2e.mjs
+	node e2e/watchlist.e2e.mjs
 
 # The nginx rules of the image (E11.10) against a stand-in gateway; needs Docker and `make image`, not the stack.
 test-nginx:

@@ -16,6 +16,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/register/register').then((m) => m.Register),
   },
   {
+    path: 'watchlist',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/watchlist/watchlist-page').then((m) => m.WatchlistPage),
+  },
+  {
     path: 'account',
     canActivate: [authGuard],
     loadComponent: () => import('./features/auth/account/account').then((m) => m.Account),

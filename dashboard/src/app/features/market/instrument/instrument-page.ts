@@ -99,7 +99,7 @@ export class InstrumentPage implements AfterViewInit, OnDestroy {
     this.route.paramMap.subscribe((params) => {
       this.symbol.set(params.get('symbol') ?? '');
       this.name.set('');
-      this.stream.setSymbols(this.symbol() ? [this.symbol()] : []);
+      this.stream.follow(this, this.symbol() ? [this.symbol()] : []);
       if (this.chart) this.reload();
     });
     // Each price event of the stream moves the open bar like a poll would. Not while the page is loading or already refetching.
@@ -123,7 +123,7 @@ export class InstrumentPage implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     clearInterval(this.timer);
-    this.stream.setSymbols([]); // let go of the stream (a connection is a scarce thing: 3 per user)
+    this.stream.release(this); // let go of the stream (a connection is a scarce thing: 3 per user)
     this.request++; // whatever is still on its way lands nowhere
     this.chart?.destroy();
     this.chart = undefined;

@@ -120,6 +120,8 @@ export class StreamService {
   readonly resync = new Subject<void>();
 
   private desired: string[] = [];
+  private readonly owners = new Map<object, string[]>();
+  private overflow = false;
   private generation = 0; // a ticket answer or a timer of an older generation is ignored
   private source: EventSourceLike | null = null;
   private attempt = 0;
@@ -139,23 +141,46 @@ export class StreamService {
     });
   }
 
-  /** The symbols to follow, at most 20. The same list does nothing; a different one closes the stream and opens a new one. */
-  setSymbols(symbols: readonly string[]): void {
-    const valid = [...new Set(symbols.filter((s) => SYMBOL.test(s)))];
-    const next = valid.slice(0, MAX_SYMBOLS);
+  /**
+   * `owner` (any object: a page, a component) follows these symbols. The stream follows the union of what all owners ask for, in the order
+   * they asked, at most 20. The same union does nothing; a different one closes the stream and opens a new one. An owner that asks again
+   * replaces its own list. Release an owner when it goes away: a page that is left can then never wipe what another page follows.
+   */
+  follow(owner: object, symbols: readonly string[]): void {
+    const own = [...new Set(symbols.filter((s) => SYMBOL.test(s)))];
+    if (own.length === 0) this.owners.delete(owner);
+    else this.owners.set(owner, own);
+    this.apply();
+  }
+
+  /** The owner no longer follows anything. The last release closes the stream. */
+  release(owner: object): void {
+    if (this.owners.delete(owner)) this.apply();
+  }
+
+  private apply(): void {
+    const all = [...new Set([...this.owners.values()].flat())];
+    const next = all.slice(0, MAX_SYMBOLS);
+    const overflow = all.length > MAX_SYMBOLS;
+    if (overflow !== this.overflow) {
+      this.overflow = overflow;
+      this.errorSignal.set(
+        overflow ? `Only ${MAX_SYMBOLS} symbols can be followed at once.` : null,
+      );
+    }
+    // the same symbols in another order are the same stream (its order is not worth a reconnect)
     if (next.length === this.desired.length && next.every((s) => this.desired.includes(s))) return;
-    this.errorSignal.set(
-      valid.length > MAX_SYMBOLS ? `Only ${MAX_SYMBOLS} symbols can be followed at once.` : null,
-    );
     this.desired = next;
-    this.pricesSignal.update((all) =>
-      Object.fromEntries(Object.entries(all).filter(([symbol]) => next.includes(symbol))),
+    this.pricesSignal.update((prices) =>
+      Object.fromEntries(Object.entries(prices).filter(([symbol]) => next.includes(symbol))),
     );
     this.start();
   }
 
   /** Closes the stream, forgets the symbols and the prices. */
   disconnect(): void {
+    this.owners.clear();
+    this.overflow = false;
     this.desired = [];
     this.pricesSignal.set({});
     this.stop();
