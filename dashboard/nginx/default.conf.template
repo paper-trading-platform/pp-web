@@ -1,6 +1,7 @@
 # The dashboard's nginx (nginxinc/nginx-unprivileged runs envsubst over /etc/nginx/templates/*.template at start).
-#   MARKET_DATA_API_UPSTREAM  where /api/market-data/ goes (default http://market-data-api:8080, the compose service)
-#   AUTH_API_UPSTREAM         where /api/auth/ goes (default http://auth:8080, the compose service once there is one)
+#   GATEWAY_UPSTREAM          where /api/ goes (default http://gateway:8080, the compose service; E11.10)
+#   STREAM_BASE_URL           where the browser opens the live stream (default http://localhost:8090), told to the app in /config.json
+#   MARKET_DATA_API_UPSTREAM  where the old /api/market-data/ goes (default http://market-data-api:8080; deprecated, see below)
 #   DNS_RESOLVER              the resolver used for that name (default 127.0.0.11, Docker's embedded DNS)
 server {
     listen 8080;
@@ -15,27 +16,36 @@ server {
         return 200 "ok\n";
     }
 
-    # The market-data API. The upstream is resolved when a request comes, not when nginx starts, so the container starts even if the
-    # API is not there yet (a request then gets 502). The path prefix /api/market-data is removed, as the API serves from /.
-    location /api/market-data/ {
+    # The app's run-time settings, filled from the environment when the container starts. Addresses only, never a secret. The app reads it
+    # before it starts (core/runtime-config.ts) and treats anything unusable as "no stream".
+    location = /config.json {
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        return 200 '{"streamBaseUrl":"${STREAM_BASE_URL}"}';
+    }
+
+    # Everything under /api/ goes through the gateway (E11.10), which checks tokens and permissions and removes the prefix itself.
+    # The path is passed on as it came. The client address is written from the connection, never taken from a header the client sent
+    # ($proxy_add_x_forwarded_for would keep a forged one and give each forged address a fresh rate-limit bucket in auth).
+    location ^~ /api/ {
+        resolver ${DNS_RESOLVER} valid=10s ipv6=off;
+        set $gateway_upstream ${GATEWAY_UPSTREAM};
+        proxy_pass $gateway_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 30s;
+    }
+
+    # DEPRECATED (E11.10): the Layer 1 path straight to the market-data API, kept only because the compose checks of E0.15 still use it.
+    # The app itself uses /api/market through the gateway. The more specific prefix wins over /api/.
+    location ^~ /api/market-data/ {
         resolver ${DNS_RESOLVER} valid=10s ipv6=off;
         set $market_data_upstream ${MARKET_DATA_API_UPSTREAM};
         rewrite ^/api/market-data/(.*)$ /$1 break;
         proxy_pass $market_data_upstream;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 30s;
-    }
-
-    # The auth API, the same way: resolved per request, prefix removed. Its cookie is scoped to /api/auth, so it only travels here.
-    location /api/auth/ {
-        resolver ${DNS_RESOLVER} valid=10s ipv6=off;
-        set $auth_upstream ${AUTH_API_UPSTREAM};
-        rewrite ^/api/auth/(.*)$ /$1 break;
-        proxy_pass $auth_upstream;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 30s;
     }

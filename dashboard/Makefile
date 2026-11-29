@@ -1,4 +1,4 @@
-.PHONY: test lint generate-api build image deps
+.PHONY: test lint generate-api build image deps test-e2e test-nginx
 
 # Node comes from .nvmrc (the current LTS, ADR-004). npm ci installs exactly what package-lock.json says.
 deps:
@@ -25,3 +25,12 @@ build: deps
 
 image:
 	docker build -t pp/dashboard:dev .
+
+# Real-browser checks (E11.10) against the running compose stack (`make -C ../../deploy up-app`). Not part of `make test`.
+# DASHBOARD_URL and CHROMIUM_PATH can be set (defaults: http://localhost:8088 and /usr/bin/chromium-browser).
+test-e2e: deps
+	node e2e/gateway.e2e.mjs
+
+# The nginx rules of the image (E11.10) against a stand-in gateway; needs Docker and `make image`, not the stack.
+test-nginx:
+	sh e2e/nginx-xff.sh

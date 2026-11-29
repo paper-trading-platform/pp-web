@@ -13,6 +13,7 @@ import { provideHeyApiClient } from './api/market-data/client/client.gen';
 import { routes } from './app.routes';
 import { AUTH_BASE_PATH, MARKET_DATA_BASE_PATH } from './core/config';
 import { authInterceptor } from './core/session/auth.interceptor';
+import { RuntimeConfigService } from './core/runtime-config';
 import { SessionService } from './core/session/session.service';
 
 export const appConfig: ApplicationConfig = {
@@ -25,6 +26,8 @@ export const appConfig: ApplicationConfig = {
       marketDataClient.setConfig({ baseUrl: MARKET_DATA_BASE_PATH });
       authClient.setConfig({ baseUrl: AUTH_BASE_PATH });
     }),
+    // The app does not start before /config.json is read (it never fails: a missing file only disables the stream).
+    provideAppInitializer(() => inject(RuntimeConfigService).load()),
     provideHeyApiClient(marketDataClient),
     provideAuthHeyApiClient(authClient),
     // Bring the session back after a reload with one silent refresh; the app does not wait for it (the guard does).

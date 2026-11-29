@@ -9,4 +9,21 @@ Scope, strategy, work packages and the gate are in [AGENTS.md](AGENTS.md). Proje
 - **One refresh at a time** (two at once end the session on the server, E1.5): callers in a tab share one request, and tabs take the Web Lock `pp-trade-refresh` in turn where the browser has Web Locks.
 - **Interceptor:** adds `Authorization: Bearer ...` to calls under `/api/` except `login`, `register`, `refresh` and `logout`; a 401 refreshes once and repeats the call once; a failed refresh sends the visitor to `/login?returnUrl=...`. The token is never added to another address.
 - **Pages:** `/login`, `/register`, and `/account` (needs a session: `authGuard` waits for the first restore). A `returnUrl` is followed only if it is a local path (`core/session/safe-redirect.ts`).
-- **Wiring:** `AUTH_BASE_PATH = '/api/auth'`; `ng serve` forwards it to `AUTH_API_URL` (default `http://localhost:8082`) and the image's nginx to `AUTH_API_UPSTREAM` (default `http://auth:8080`), prefix removed. Auth is not in the compose app profile yet, so in the image a sign-in gets a 502 until a later compose WP adds it.
+- **Wiring:** see "Through the gateway" below.
+
+## Through the gateway (E11.10)
+Every `/api/` call of the app goes to its own origin and from there through the gateway, with the contract's paths: `/api/auth`, `/api/market`, `/api/admin/replay`, `/api/ledger`. The gateway checks tokens and permissions and removes the prefix. The old `/api/market-data/` path (straight to the market-data API) still works in the image and is deprecated.
+
+| Setting | Used by | Default |
+|---|---|---|
+| `GATEWAY_UPSTREAM` | the image's nginx: where `/api/` goes | `http://gateway:8080` |
+| `STREAM_BASE_URL` | nginx writes it into `/config.json`; the app opens the live stream there | `http://localhost:8090` |
+| `MARKET_DATA_API_UPSTREAM` | nginx, the deprecated `/api/market-data/` | `http://market-data-api:8080` |
+| `GATEWAY_URL` | `ng serve`'s proxy for `/api` | `http://localhost:8089` |
+
+- **`/config.json`** is read before the app starts (`core/runtime-config.ts`). It holds addresses only. A file that is missing, not JSON, or has a stream URL that is not an absolute `http(s)` origin (no credentials, path, query or fragment) disables the stream and nothing else.
+- **The client address:** nginx sends `X-Forwarded-For: $remote_addr`, never the client's own header (`make test-nginx` proves it). **Known limit:** the gateway writes `X-Forwarded-For` itself from its own connection, so auth sees the dashboard container's address for every browser user and they share one rate-limit bucket (one client can lock the sign-in for the others for a minute). Fixing it needs the gateway to trust nginx's header and append the client address (a gateway WP, not this one).
+- **Open the dashboard as `http://localhost:8088`.** The stream gateway accepts only that origin (`STREAM_ALLOWED_ORIGIN`), so `http://127.0.0.1:8088` cannot open the stream.
+
+## Browser test (`make test-e2e`)
+`e2e/` drives a real Chromium (`playwright-core`, Apache-2.0) against the running compose stack (`make -C ../../deploy up-app`). It is not part of `make test`. `make test-nginx` (needs Docker and `make image`, not the stack) checks the image's nginx against a stand-in gateway: the client's own `X-Forwarded-For` is never passed on. Settings: `DASHBOARD_URL` (default `http://localhost:8088`), `CHROMIUM_PATH` (default `/usr/bin/chromium-browser`).

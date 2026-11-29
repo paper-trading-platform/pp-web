@@ -29,10 +29,10 @@ describe('the generated market-data client', () => {
     });
   });
 
-  it('builds /api/market-data/instruments?q=... from the contract', () => {
-    expect(MARKET_DATA_BASE_PATH).toBe('/api/market-data');
+  it('builds /api/market/instruments?q=... from the contract', () => {
+    expect(MARKET_DATA_BASE_PATH).toBe('/api/market');
     expect(client.buildUrl({ url: '/instruments', query: { q: 'btc', limit: 10 } })).toBe(
-      '/api/market-data/instruments?q=btc&limit=10',
+      '/api/market/instruments?q=btc&limit=10',
     );
     expect(
       client.buildUrl({
@@ -40,14 +40,14 @@ describe('the generated market-data client', () => {
         path: { symbol: 'BTCUSDT' },
         query: { interval: '1m' },
       }),
-    ).toBe('/api/market-data/instruments/BTCUSDT/bars?interval=1m');
+    ).toBe('/api/market/instruments/BTCUSDT/bars?interval=1m');
   });
 
   it('sends the request through Angular HttpClient to that URL', async () => {
     const http = TestBed.inject(HttpTestingController);
     const pending = searchInstruments({ query: { q: 'btc' }, throwOnError: true });
     const req = await vi.waitFor(() =>
-      http.expectOne((r) => r.urlWithParams.startsWith('/api/market-data/instruments?q=btc')),
+      http.expectOne((r) => r.urlWithParams.startsWith('/api/market/instruments?q=btc')),
     );
     expect(req.request.method).toBe('GET');
     req.flush({ items: [], nextCursor: null });
@@ -63,11 +63,9 @@ describe('the generated market-data client', () => {
       throwOnError: true,
     });
     const req = await vi.waitFor(() =>
-      http.expectOne((r) => r.urlWithParams.startsWith('/api/market-data/prices/latest')),
+      http.expectOne((r) => r.urlWithParams.startsWith('/api/market/prices/latest')),
     );
-    expect(req.request.urlWithParams).toBe(
-      '/api/market-data/prices/latest?symbols=BTCUSDT,ETHUSDT',
-    );
+    expect(req.request.urlWithParams).toBe('/api/market/prices/latest?symbols=BTCUSDT,ETHUSDT');
     req.flush({ prices: [], unknown: [] });
     await pending;
     http.verify();
