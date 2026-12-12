@@ -1,9 +1,10 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bar } from '../../../api/market-data/types.gen';
+import { SessionService, SessionStatus } from '../../../core/session/session.service';
 import { StreamPrice, StreamService, StreamState } from '../../../core/stream/stream.service';
 import { MARKET_ROUTES } from '../market.routes';
 import { InstrumentSearchService } from '../search/instrument-search.service';
@@ -78,7 +79,14 @@ class FakeStream {
   release = vi.fn();
 }
 
+/** The ticket on the page only needs to know whether someone is signed in. */
+class FakeSession {
+  status = signal<SessionStatus>('unknown');
+  isAuthenticated = computed(() => this.status() === 'authenticated');
+}
+
 describe('InstrumentPage', () => {
+  let session: FakeSession;
   let data: FakeData;
   let charts: FakeChart[];
   let stream: FakeStream;
@@ -89,6 +97,7 @@ describe('InstrumentPage', () => {
         provideRouter([{ path: 'market', children: MARKET_ROUTES }]),
         { provide: MarketDataService, useValue: data },
         { provide: StreamService, useValue: stream },
+        { provide: SessionService, useValue: session },
         // leaving the page goes to the search, which is not what this test is about
         {
           provide: InstrumentSearchService,
@@ -126,6 +135,7 @@ describe('InstrumentPage', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     data = new FakeData();
+    session = new FakeSession();
     charts = [];
     stream = new FakeStream();
   });
@@ -153,6 +163,26 @@ describe('InstrumentPage', () => {
     expect(el.querySelector('[data-state="empty"]')?.textContent).toContain(
       'no data for this symbol yet',
     );
+  });
+
+  it('hosts the order ticket for the symbol of the page when someone is signed in (E11.7)', async () => {
+    session.status.set('authenticated');
+    const { el, settle } = await open('ETHUSDT');
+    await load(settle);
+    const ticket = el.querySelector('app-order-ticket');
+    expect(ticket).not.toBeNull();
+    expect(ticket!.querySelector('h2')?.textContent).toContain('ETHUSDT');
+    expect(ticket!.querySelector('form')).not.toBeNull();
+  });
+
+  it('shows "Log in to trade" with the way back to this page when nobody is signed in (E11.7)', async () => {
+    session.status.set('anonymous');
+    const { el, settle } = await open('ETHUSDT');
+    await load(settle);
+    const link = el.querySelector('app-order-ticket a[data-action="login"]')!;
+    expect(link.textContent).toContain('Log in to trade');
+    expect(link.getAttribute('href')).toBe('/login?returnUrl=%2Fmarket%2FETHUSDT');
+    expect(el.querySelector('app-order-ticket form')).toBeNull();
   });
 
   it('shows the problem title in the error state and retries', async () => {

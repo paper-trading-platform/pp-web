@@ -5,9 +5,11 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { client } from './api/market-data/client.gen';
 import { provideHeyApiClient } from './api/market-data/client/client.gen';
+import { client as ledgerClient } from './api/ledger/client.gen';
+import { placeOrder } from './api/ledger/sdk.gen';
 import { getLatestPrices, searchInstruments } from './api/market-data/sdk.gen';
 import { appConfig } from './app.config';
-import { MARKET_DATA_BASE_PATH } from './core/config';
+import { LEDGER_BASE_PATH, MARKET_DATA_BASE_PATH } from './core/config';
 
 describe('the generated market-data client', () => {
   beforeEach(async () => {
@@ -67,6 +69,21 @@ describe('the generated market-data client', () => {
     );
     expect(req.request.urlWithParams).toBe('/api/market/prices/latest?symbols=BTCUSDT,ETHUSDT');
     req.flush({ prices: [], unknown: [] });
+    await pending;
+    http.verify();
+  });
+  it('sends the ledger calls through Angular HttpClient to /api/ledger (E11.7)', async () => {
+    expect(LEDGER_BASE_PATH).toBe('/api/ledger');
+    const http = TestBed.inject(HttpTestingController);
+    const pending = placeOrder({
+      body: { type: 'market', symbol: 'BTCUSDT', side: 'buy', quantity: '1.00000000' },
+      headers: { 'Idempotency-Key': 'key-1' },
+    });
+    const req = await vi.waitFor(() => http.expectOne('/api/ledger/orders'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.headers.get('Idempotency-Key')).toBe('key-1');
+    expect(ledgerClient.getConfig().baseUrl).toBe('/api/ledger');
+    req.flush({}, { status: 500, statusText: 'x' });
     await pending;
     http.verify();
   });

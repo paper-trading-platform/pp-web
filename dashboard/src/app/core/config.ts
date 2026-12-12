@@ -4,3 +4,6 @@ export const MARKET_DATA_BASE_PATH = '/api/market';
 
 // The auth API: the contract's gateway path (`/api/auth`). `ng serve` and the image's nginx forward it to the auth service, prefix removed.
 export const AUTH_BASE_PATH = '/api/auth';
+
+// The ledger API: the contract's gateway path (`/api/ledger`), the same in every environment (E11.7). The gateway removes the prefix.
+export const LEDGER_BASE_PATH = '/api/ledger';

@@ -13,6 +13,7 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Bar } from '../../../api/market-data/types.gen';
 import { StreamService } from '../../../core/stream/stream.service';
+import { OrderTicket } from '../../trading/order-ticket';
 import { ChartPort, CHART_FACTORY } from './chart';
 import { applyLatest, barToChart, Interval } from './format';
 import { MarketDataService } from './market-data.service';
@@ -29,7 +30,7 @@ type ViewState = 'loading' | 'empty' | 'error' | 'success';
  * request they belong to, so a slow answer of an earlier interval can never overwrite the current chart.
  */
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, OrderTicket],
   selector: 'app-instrument-page',
   styleUrl: './instrument-page.css',
   template: `
@@ -69,6 +70,10 @@ type ViewState = 'loading' | 'empty' | 'error' | 'success';
     }
 
     <div #chart class="chart" [hidden]="state() !== 'success'"></div>
+
+    @if (symbol()) {
+      <app-order-ticket [symbol]="symbol()" />
+    }
   `,
 })
 export class InstrumentPage implements AfterViewInit, OnDestroy {
