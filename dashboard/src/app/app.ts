@@ -14,6 +14,7 @@ import { SessionService } from './core/session/session.service';
         <a routerLink="/market" routerLinkActive="active">Market</a>
         @if (session.isAuthenticated()) {
           <a routerLink="/watchlist" routerLinkActive="active">Watchlists</a>
+          <a routerLink="/portfolio" routerLinkActive="active">Portfolio</a>
         }
       </nav>
       <nav class="session" aria-label="Account">

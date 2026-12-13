@@ -1,0 +1,59 @@
+:host {
+  display: block;
+}
+.page-header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+section {
+  margin: 1.5rem 0;
+}
+.status {
+  margin: 0.75rem 0;
+  color: #555;
+}
+.status.error {
+  color: #b00020;
+}
+.hint,
+.muted {
+  color: #555;
+  font-size: 0.9rem;
+}
+.muted {
+  margin-left: 0.5rem;
+}
+.summary {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 0.25rem 1.5rem;
+  margin: 0.5rem 0;
+}
+.summary dd {
+  margin: 0;
+}
+table {
+  border-collapse: collapse;
+  min-width: 24rem;
+}
+th,
+td {
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* the sign is also in the text, so colour is never the only cue */
+.negative {
+  color: #b00020;
+}
+.positive {
+  color: #146c2e;
+}
+.zero {
+  color: #555;
+}

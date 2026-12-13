@@ -21,6 +21,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/watchlist/watchlist-page').then((m) => m.WatchlistPage),
   },
   {
+    path: 'portfolio',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/portfolio/portfolio-page').then((m) => m.PortfolioPage),
+  },
+  {
     path: 'account',
     canActivate: [authGuard],
     loadComponent: () => import('./features/auth/account/account').then((m) => m.Account),
